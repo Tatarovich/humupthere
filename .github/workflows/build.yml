@@ -15,8 +15,8 @@ concurrency:
 
 jobs:
   build:
-    name: Build and test on macOS 15
-    runs-on: macos-15
+    name: Build and test on macOS 15 (Intel)
+    runs-on: macos-15-intel
     steps:
       - name: Checkout
         uses: actions/checkout@v7
