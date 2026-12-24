@@ -83,6 +83,8 @@ final class AppConfig: ObservableObject {
         static let notifyOnNewAircraft = "notifyOnNewAircraft"
         static let alertSound = "alertSound"
         static let maxAltitudeMeters = "maxAltitudeMeters"
+        static let airlineFilter = "airlineFilter"
+        static let aircraftTypeFilter = "aircraftTypeFilter"
         static let countryStyle = "countryStyle"
         static let rotateIconByCourse = "rotateIconByCourse"
         static let weatherEnabled = "weatherEnabled"
@@ -148,6 +150,16 @@ final class AppConfig: ObservableObject {
         didSet { defaults.set(maxAltitudeMeters, forKey: Key.maxAltitudeMeters) }
     }
 
+    /// Подстрока названия или кода авиакомпании. Пустая строка — без ограничения.
+    @Published var airlineFilter: String {
+        didSet { defaults.set(airlineFilter, forKey: Key.airlineFilter) }
+    }
+
+    /// Подстрока кода типа борта. Пустая строка — без ограничения.
+    @Published var aircraftTypeFilter: String {
+        didSet { defaults.set(aircraftTypeFilter, forKey: Key.aircraftTypeFilter) }
+    }
+
     /// Как показывать страну авиакомпании: «name», «code» или «none».
     @Published var countryStyle: String {
         didSet { defaults.set(countryStyle, forKey: Key.countryStyle) }
@@ -187,6 +199,8 @@ final class AppConfig: ObservableObject {
         self.alertSound = defaults.string(forKey: Key.alertSound) ?? AlertSound.airport.rawValue
         let storedAltitude = defaults.object(forKey: Key.maxAltitudeMeters) as? Int ?? 0
         self.maxAltitudeMeters = AltitudeFilter(rawValue: storedAltitude)?.rawValue ?? 0
+        self.airlineFilter = defaults.string(forKey: Key.airlineFilter) ?? ""
+        self.aircraftTypeFilter = defaults.string(forKey: Key.aircraftTypeFilter) ?? ""
         self.countryStyle = defaults.string(forKey: Key.countryStyle) ?? CountryStyle.name.rawValue
         // По умолчанию иконка показывает курс: ключа может не быть у тех, кто обновился.
         self.rotateIconByCourse = defaults.object(forKey: Key.rotateIconByCourse) as? Bool ?? true
@@ -220,6 +234,15 @@ final class AppConfig: ObservableObject {
     /// Предел высоты в метрах или `nil`, если фильтр выключен.
     var altitudeLimitMeters: Int? {
         altitudeFilterValue.meters
+    }
+
+    /// Единый фильтр для списка, строки меню и оповещений.
+    var aircraftFilter: AircraftFilter {
+        AircraftFilter(
+            airline: airlineFilter,
+            aircraftType: aircraftTypeFilter,
+            maxAltitudeMeters: altitudeLimitMeters
+        )
     }
 
     var countryStyleValue: CountryStyle {

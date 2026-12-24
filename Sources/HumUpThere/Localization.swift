@@ -123,6 +123,23 @@ enum TextKey: String {
     case altitudeUpTo
     case altitudeHint
     case airlineLabel
+    case airlineFilterPrompt
+    case airlineFilterHint
+    case typeFilterLabel
+    case typeFilterPrompt
+    case typeFilterHint
+    case filtersClear
+    case noMatchFiltersTitle
+    case noMatchFiltersMessage
+
+    // Поиск города
+    case citySearchLabel
+    case citySearchPrompt
+    case citySearchButton
+    case citySearchHint
+    case citySearching
+    case citySearchNoResults
+    case citySearchError
 
     // Отображение страны авиакомпании
     case countryLabel
@@ -359,6 +376,37 @@ enum LocalizationTable {
             "Mostly you hear the low-flying ones. The limit applies to alerts too, and aircraft with unknown altitude stay in the list."
         ),
         .airlineLabel: ("Авиакомпания", "Airline"),
+        .airlineFilterPrompt: ("Например, Lufthansa или LH", "For example, Lufthansa or LH"),
+        .airlineFilterHint: (
+            "Ищет по названию, коду IATA или ICAO. Пустое поле — без ограничения, борта без данных о рейсе остаются в списке.",
+            "Matches the name, IATA or ICAO code. Leave empty for no limit; aircraft without route data stay in the list."
+        ),
+        .typeFilterLabel: ("Тип борта", "Aircraft type"),
+        .typeFilterPrompt: ("Например, A320 или B738", "For example, A320 or B738"),
+        .typeFilterHint: (
+            "Ищет по коду типа. Пустое поле — без ограничения, борта с неизвестным типом остаются в списке.",
+            "Matches the type code. Leave empty for no limit; aircraft with an unknown type stay in the list."
+        ),
+        .filtersClear: ("Сбросить фильтры", "Clear filters"),
+        .noMatchFiltersTitle: ("Никто не подходит", "No matches"),
+        .noMatchFiltersMessage: (
+            "В радиусе есть борта, но ни один не подходит под выбранные фильтры. Их можно сбросить в настройках.",
+            "There are aircraft in range, but none match the selected filters. You can clear them in Settings."
+        ),
+
+        .citySearchLabel: ("Найти город", "Find a city"),
+        .citySearchPrompt: ("Москва или London", "Moscow or London"),
+        .citySearchButton: ("Найти", "Search"),
+        .citySearchHint: (
+            "Введите название города и выберите подходящий — координаты подставятся сами.",
+            "Type a city name and pick the right one — the coordinates will be filled in."
+        ),
+        .citySearching: ("Ищу…", "Searching…"),
+        .citySearchNoResults: (
+            "Город не найден. Попробуйте другое название.",
+            "City not found. Try another name."
+        ),
+        .citySearchError: ("Не удалось найти город: %@", "Could not search for the city: %@"),
 
         .countryLabel: ("Страна авиакомпании", "Airline country"),
         .countryName: ("Название страны", "Country name"),

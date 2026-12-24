@@ -1,4 +1,4 @@
-name: Build
+name: Build and test
 
 on:
   push:
@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build on macOS 15
+    name: Build and test on macOS 15
     runs-on: macos-15
     steps:
       - name: Checkout
@@ -23,6 +23,9 @@ jobs:
 
       - name: Show Swift version
         run: swift --version
+
+      - name: Test
+        run: swift test
 
       - name: Build
         run: swift build -c release

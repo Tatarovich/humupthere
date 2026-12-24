@@ -32,5 +32,11 @@ let package = Package(
             dependencies: ["HumUpThereCore"],
             path: "Sources/humupthere-cli"
         ),
+        // Тесты логики без UI.
+        .testTarget(
+            name: "HumUpThereCoreTests",
+            dependencies: ["HumUpThereCore"],
+            path: "Tests/HumUpThereCoreTests"
+        ),
     ]
 )

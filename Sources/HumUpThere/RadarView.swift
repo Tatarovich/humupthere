@@ -174,6 +174,13 @@ struct RadarView: View {
                 message: errorText,
                 actionTitle: text(.retry)
             ) { Task { await viewModel.refresh() } }
+        } else if viewModel.aircraft.isEmpty, config.aircraftFilter.isActive {
+            placeholder(
+                icon: "line.3.horizontal.decrease.circle",
+                title: text(.noMatchFiltersTitle),
+                message: text(.noMatchFiltersMessage),
+                actionTitle: text(.openSettings)
+            ) { openPreferences() }
         } else if viewModel.aircraft.isEmpty {
             placeholder(
                 icon: "moon.stars",

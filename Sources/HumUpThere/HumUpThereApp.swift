@@ -798,6 +798,12 @@ struct HumUpThereApp: App {
         print("Радиус: \(config.radiusKm) км · интервал \(config.refreshSeconds) с"
             + " · строка меню: \(config.menuBarModeValue.label(config.text))")
         print("Фильтр по высоте: \(config.altitudeFilterValue.label(config.text))")
+        if !config.airlineFilter.trimmingCharacters(in: .whitespaces).isEmpty {
+            print("Фильтр по авиакомпании: \(config.airlineFilter)")
+        }
+        if !config.aircraftTypeFilter.trimmingCharacters(in: .whitespaces).isEmpty {
+            print("Фильтр по типу борта: \(config.aircraftTypeFilter)")
+        }
         print("Автозапуск: \(LaunchAtLogin.statusDescription)")
 
         let notifications = NotificationCenterManager.shared
@@ -847,14 +853,25 @@ struct HumUpThereApp: App {
                 includeGround: config.includeGround
             )
             let all = result.aircraft.sorted { $0.distanceKm < $1.distanceKm }
-            let sorted: [Aircraft]
-            if let limit = config.altitudeLimitMeters {
-                sorted = all.filter { ($0.altitudeMeters ?? 0) <= Double(limit) }
-            } else {
-                sorted = all
+
+            // Маршруты нужны и для фильтра по авиакомпании, и для вывода ниже.
+            let routeService = RouteService()
+            let routeCallsigns = all.prefix(12).compactMap { $0.callsign }
+            var routes = await routeService.cachedRoutes(for: routeCallsigns)
+            let missing = routeCallsigns.filter { routes[$0.uppercased()] == nil }
+            routes.merge(await routeService.loadMissing(missing, limit: 12)) { _, new in new }
+
+            let withRoutes = all.map { item -> Aircraft in
+                guard let callsign = item.callsign?.uppercased(), let route = routes[callsign] else {
+                    return item
+                }
+                var copy = item
+                copy.route = route
+                return copy
             }
+            let sorted = withRoutes.filter { config.aircraftFilter.allows($0) }
             print("Источник: \(result.source.rawValue) · бортов в радиусе: \(all.count)"
-                + (sorted.count == all.count ? "" : " · после фильтра по высоте: \(sorted.count)"))
+                + (sorted.count == all.count ? "" : " · после фильтров: \(sorted.count)"))
 
             guard !sorted.isEmpty else {
                 print("Строка меню: пусто (в радиусе нет бортов)")
@@ -885,15 +902,8 @@ struct HumUpThereApp: App {
             }
             print("Строка меню покажет: «\(nearest.displayName) · \(nearest.distanceText(format))»")
 
-            // Проверяем справочник маршрутов.
-            let routeService = RouteService()
-            let callsigns = sorted.prefix(8).compactMap { $0.callsign }
-            var routes = await routeService.cachedRoutes(for: callsigns)
-            let missing = callsigns.filter { routes[$0.uppercased()] == nil }
-            routes.merge(await routeService.loadMissing(missing, limit: 8)) { _, new in new }
-
             print("")
-            print("Маршруты (из \(callsigns.count) ближайших найдено \(routes.count)):")
+            print("Маршруты (из \(routeCallsigns.count) ближайших найдено \(routes.count)):")
             for aircraft in sorted.prefix(8) {
                 let route = aircraft.callsign.flatMap { routes[$0.uppercased()] }
                 let line = route.map { $0.title(russian: true) } ?? "маршрут неизвестен"

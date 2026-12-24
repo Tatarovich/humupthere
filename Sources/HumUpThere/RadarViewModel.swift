@@ -45,6 +45,10 @@ final class RadarViewModel: ObservableObject {
     private var didPrimeSnapshot = false
     private var lastLocation: (lat: Double, lon: Double)?
 
+    /// Последний снимок после уточнения типов и маршрутов, но до пользовательских фильтров.
+    /// Нужен, чтобы применять фильтры мгновенно, не дожидаясь следующего опроса.
+    private var latestAircraft: [Aircraft] = []
+
     init(
         config: AppConfig,
         history: HistoryStore,
@@ -78,6 +82,7 @@ final class RadarViewModel: ObservableObject {
         source: String
     ) {
         aircraft = list
+        latestAircraft = list
         self.weather = weather
         weatherError = nil
         lastUpdate = moment
@@ -171,6 +176,7 @@ final class RadarViewModel: ObservableObject {
     func refresh() async {
         guard config.locationConfigured else {
             aircraft = []
+            latestAircraft = []
             errorText = nil
             return
         }
@@ -199,9 +205,9 @@ final class RadarViewModel: ObservableObject {
                 familiar.record(result.aircraft)
             }
 
-            list = applyAltitudeFilter(to: list)
             list = await attachCachedRoutes(to: list)
-            aircraft = list.sorted { $0.distanceKm < $1.distanceKm }
+            latestAircraft = list
+            updateVisibleAircraft()
             sourceName = result.source.rawValue
             lastUpdate = Date()
             errorText = nil
@@ -257,16 +263,25 @@ final class RadarViewModel: ObservableObject {
 
     // MARK: - Маршруты
 
-    // MARK: - Фильтр по высоте
+    // MARK: - Фильтры
 
-    /// Оставляем только борта ниже выбранной высоты — «что реально слышно».
-    /// Борта с неизвестной высотой не выбрасываем: лучше показать, чем потерять.
-    private func applyAltitudeFilter(to list: [Aircraft]) -> [Aircraft] {
-        guard let limit = config.altitudeLimitMeters else { return list }
-        return list.filter { item in
-            guard let meters = item.altitudeMeters else { return true }
-            return meters <= Double(limit)
-        }
+    /// Пересобирает видимый список из последнего снимка, не трогая сеть.
+    /// Фильтры общие для списка, строки меню и оповещений.
+    private func updateVisibleAircraft() {
+        let filter = config.aircraftFilter
+        aircraft = latestAircraft
+            .filter { filter.allows($0) }
+            .sorted { $0.distanceKm < $1.distanceKm }
+    }
+
+    /// Применить новые фильтры сразу после их изменения в настройках.
+    ///
+    /// Память о визитах сбрасываем: набор бортов в списке изменился, иначе
+    /// только что показанные борта пришли бы как «новые».
+    func applyFilters() {
+        visitTracker.reset()
+        didPrimeSnapshot = false
+        updateVisibleAircraft()
     }
 
     // MARK: - Уведомления о новых бортах
@@ -331,7 +346,7 @@ final class RadarViewModel: ObservableObject {
 
     private func applyResolvedRoutes(_ routes: [String: FlightRoute]) {
         guard !routes.isEmpty else { return }
-        aircraft = aircraft.map { item in
+        latestAircraft = latestAircraft.map { item in
             guard
                 item.route == nil,
                 let callsign = item.callsign?.uppercased(),
@@ -344,7 +359,9 @@ final class RadarViewModel: ObservableObject {
             return copy
         }
         // Маршруты приходят уже после первой записи в историю — дописываем их в тот же визит.
-        history.record(aircraft)
+        history.record(latestAircraft)
+        // Авиакомпания могла только что появиться — фильтр по ней пересчитываем.
+        updateVisibleAircraft()
     }
 
     /// Подставляет тип борта из кэша, если источник его не прислал.

@@ -32,6 +32,9 @@ The name is about that hum above your head: you hear it, open the popover, and s
 - **Airline and country** — `Scandinavian · Sweden` right in the row. Show the country as a name,
   a two-letter code, or not at all. Hover for the full airline name, IATA/ICAO codes and country.
 - **Altitude filter** — keep only aircraft below 1, 3 or 5 km. Alerts follow the same filter.
+- **Airline and type filters** — type part of an airline name or its IATA/ICAO code, or a type
+  code such as `A320`. The filters also affect alerts; aircraft with unknown data stay in the
+  list.
 - **Ground traffic** — show or hide aircraft on the ground.
 
 ### 🔔 Alerts
@@ -70,8 +73,8 @@ The name is about that hum above your head: you hear it, open the popover, and s
   still there.
 - **Launch at login** — a checkbox in settings, backed by the system `SMAppService`. The app
   appears in macOS Login Items.
-- **Settings** — observation point (manual or by IP), radius **10 / 20 / 50 / 100 km**, refresh
-  interval, menu bar style, ground aircraft.
+- **Settings** — observation point (manual, by IP, or by searching for a city), radius
+  **10 / 20 / 50 / 100 km**, refresh interval, menu bar style, ground aircraft.
 
 ## 🧭 Requirements
 
@@ -108,6 +111,18 @@ python3 tools/make_sound.py
 
 Install the Python dependencies with `python3 -m pip install pillow numpy`.
 
+## ✅ Tests
+
+```bash
+./tools/test.sh
+```
+
+The script runs the core test suite (Swift Testing): geometry and formatting, the aircraft model,
+new-aircraft detection, weather visibility, route names, filters and city geocoding. With Xcode
+installed plain `swift test` works too; the script adds the Command Line Tools framework search
+path and an `rpath` for `Testing.framework`. CI runs `swift test` and `swift build -c release`
+on every push and pull request.
+
 ## 🧪 Command-line checks
 
 ```bash
@@ -137,6 +152,7 @@ swift run humupthere-cli --lat 51.5074 --lon -0.1278 --radius 60 --max-altitude 
 | [OpenSky Network](https://opensky-network.org) | aircraft, primary with personal keys | rectangle only; 400 credits/day anonymously, 4,000 with free keys, 8,000 for feeders. Uses multilateration across receivers, so it sees more than volunteer-only networks |
 | [adsbdb](https://adsbdb.com) | flight routes | by callsign returns departure and arrival airports; 30-day cache |
 | [Open-Meteo](https://open-meteo.com) | weather and visibility | free, no key; snapshot kept for 15 minutes |
+| [Open-Meteo Geocoding](https://open-meteo.com/en/docs/geocoding-api) | city search | free, no key; a city name in, coordinates out |
 | [Wikidata](https://www.wikidata.org) | city names | Russian and English city names, embedded in the app |
 
 Rejected: `airplanes.live` (403), `adsb.one` (Cloudflare), `adsb.fi` (400),
@@ -198,10 +214,23 @@ Calculated only for cruising aircraft (ground speed from 500 km/h): the straight
 the destination airport divided by current speed. There is no estimate for takeoff and approach —
 at low speed it becomes fantasy like “Moscow to Vladivostok in 19 hours”.
 
-### Altitude filter
+### Filters
 
-Aircraft with unknown altitude are kept: better to show than to lose. The filter also affects
-alerts — they are built from the same filtered list.
+Altitude, airline and aircraft type are handled by one `AircraftFilter`. The airline field matches
+a substring of the airline name, its short name or its IATA/ICAO code, case- and
+diacritic-insensitively; the type field matches a substring of the type code (`320` finds `A320`).
+Aircraft with unknown altitude, type or airline (no route yet) are kept: better to show than to
+lose. Filters also affect alerts because they are built from the same filtered list. Changing a
+filter re-applies it to the latest snapshot immediately, without waiting for the next poll, and
+resets visit memory so notifications do not fire for the new set.
+
+### City search
+
+The settings window can fill the observation point from a city name. It queries the free
+Open-Meteo Geocoding API in the interface language, shows up to five matches with region and
+country, and puts the selected coordinates into the ordinary latitude/longitude fields. The place
+name is stored as `City, Region, Country` (the region is omitted when it repeats the city name).
+Searching requires a network connection; the manual and IP options remain available.
 
 ### Airline country
 
@@ -254,7 +283,7 @@ looks nested in a gray border (verified by comparison). For macOS 15 and earlier
 <summary>Show the file tree</summary>
 
 ```text
-.github/workflows/build.yml  GitHub Actions build
+.github/workflows/build.yml  GitHub Actions build and test
 Package.swift
 LICENSE
 README.md                    English description
@@ -266,6 +295,8 @@ Sources/
     Route.swift             airport, route, adsbdb client and route cache
     Weather.swift           Open-Meteo weather and the “can you see it” estimate
     AircraftVisitTracker.swift  memory of recently seen aircraft
+    AircraftFilter.swift    altitude, airline and aircraft-type filters
+    Geocoding.swift         Open-Meteo city search client and parser
     CountryNames.swift      country names ru/en (generated from Wikidata)
     AirportNames.swift      city directory ru/en from Wikidata (generated)
     ADSBClient.swift        adsb.lol and OpenSky client, source order
@@ -298,6 +329,9 @@ tools/
   make_sound.py             synthesize the “hum” sound
   make_alert_sound.py       trim and quiet the alert sound
   make_country_names.py     country names directory from Wikidata
+  test.sh                   run the Swift Testing suite
+Tests/
+  HumUpThereCoreTests/      core logic tests (Swift Testing)
 docs/                        UI screenshots (Russian and English)
 icon_hum.png                 source icon artwork
 Draw_blue_airplane_icon_2K_20261013085601.jpg  the same artwork in 2K, original
@@ -311,7 +345,6 @@ build.sh
 
 - Merge adsb.lol and OpenSky responses into one list instead of choosing sources in turn.
 - Add adsb.fi as a third source: its response format is the same as adsb.lol.
-- Filter by airline or aircraft type.
 - Fill the gaps in the city directory: for some airports Wikidata has no Russian name, so the
   English one is shown.
 
