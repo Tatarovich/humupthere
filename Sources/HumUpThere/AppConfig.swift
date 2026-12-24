@@ -89,6 +89,7 @@ final class AppConfig: ObservableObject {
         static let rotateIconByCourse = "rotateIconByCourse"
         static let weatherEnabled = "weatherEnabled"
         static let familiarEnabled = "familiarEnabled"
+        static let welcomeSeen = "welcomeSeen"
     }
 
     /// Опрос раз в две минуты по умолчанию: за это время борт успевает пройти заметную
@@ -180,11 +181,17 @@ final class AppConfig: ObservableObject {
         didSet { defaults.set(familiarEnabled, forKey: Key.familiarEnabled) }
     }
 
+    /// Показывали ли приветственное окно. Новым пользователям — один раз при первом запуске.
+    @Published var welcomeSeen: Bool {
+        didSet { defaults.set(welcomeSeen, forKey: Key.welcomeSeen) }
+    }
+
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         self.latitude = defaults.object(forKey: Key.latitude) as? Double ?? 0
         self.longitude = defaults.object(forKey: Key.longitude) as? Double ?? 0
-        self.locationConfigured = defaults.bool(forKey: Key.locationConfigured)
+        let configured = defaults.bool(forKey: Key.locationConfigured)
+        self.locationConfigured = configured
         self.placeName = defaults.string(forKey: Key.placeName) ?? ""
         let storedRadius = defaults.object(forKey: Key.radiusKm) as? Int ?? 50
         self.radiusKm = RadiusOption(rawValue: storedRadius)?.rawValue ?? 50
@@ -207,6 +214,8 @@ final class AppConfig: ObservableObject {
         // Обе новые функции по умолчанию включены: ключей ещё нет у тех, кто обновился.
         self.weatherEnabled = defaults.object(forKey: Key.weatherEnabled) as? Bool ?? true
         self.familiarEnabled = defaults.object(forKey: Key.familiarEnabled) as? Bool ?? true
+        // Кто уже настроил точку в прошлых версиях, приветствие не увидит.
+        self.welcomeSeen = defaults.object(forKey: Key.welcomeSeen) as? Bool ?? configured
     }
 
     // MARK: - Язык и формат
@@ -247,6 +256,16 @@ final class AppConfig: ObservableObject {
 
     var countryStyleValue: CountryStyle {
         CountryStyle(rawValue: countryStyle) ?? .name
+    }
+
+    /// Показать приветствие: точка ещё не настроена и окно ещё не показывали.
+    var needsWelcome: Bool {
+        !welcomeSeen && !locationConfigured
+    }
+
+    /// Закрыть приветствие навсегда — больше при запуске не появится.
+    func completeWelcome() {
+        welcomeSeen = true
     }
 
     var coordinateText: String {

@@ -54,14 +54,17 @@ The name is about that hum above your head: you hear it, open the popover, and s
 
 ### 📊 Data and history
 
+- **Merged sources** — with personal OpenSky keys the app asks adsb.lol and OpenSky in parallel
+  and combines both answers into one list: duplicates by ICAO24 are collapsed and aircraft that
+  only one source sees are kept.
 - **Personal OpenSky keys** — register yourself and enter your own clientId and clientSecret.
-  With keys, OpenSky becomes the primary source and the daily limit grows from 400 to 4,000
-  credits. Keys live in a separate owner-only file.
+  With keys the daily limit grows from 400 to 4,000 credits. Keys live in a separate owner-only
+  file.
 - **Familiar aircraft** — every aircraft is remembered by code, and repeat visitors get a sighting
   counter. Unlike history, this list never expires. You can disable it or forget everything.
 - **Flight history** — a separate window with everything that passed overhead in the last three
   days: time, aircraft, type, airline, route, closest distance and altitude. Older entries are
-  removed automatically; there is a Clear button.
+  removed automatically; there is a Clear button and an **Export CSV** button for spreadsheets.
 
 ### 🪟 Comfort and system
 
@@ -71,6 +74,8 @@ The name is about that hum above your head: you hear it, open the popover, and s
   localized as well.
 - **A normal settings window** — open the browser for coordinates, come back, and the window is
   still there.
+- **Welcome on first launch** — a fresh install opens a small window: find a city, check the
+  radius and start watching. Existing users who already have a location never see it.
 - **Launch at login** — a checkbox in settings, backed by the system `SMAppService`. The app
   appears in macOS Login Items.
 - **Settings** — observation point (manual, by IP, or by searching for a city), radius
@@ -83,7 +88,7 @@ The name is about that hum above your head: you hear it, open the popover, and s
 
 ## 🚀 Download, build and install
 
-**Download:** [HumUpThere-0.1.0-macos-universal.zip](https://github.com/Tatarovich/humupthere/releases/download/v0.1.0/HumUpThere-0.1.0-macos-universal.zip) — universal build for macOS 15+ (Apple Silicon and Intel).
+**Download:** [HumUpThere-0.2.0-macos-universal.zip](https://github.com/Tatarovich/humupthere/releases/download/v0.2.0/HumUpThere-0.2.0-macos-universal.zip) — universal build for macOS 15+ (Apple Silicon and Intel).
 
 Unzip, drag `HumUpThere.app` to `/Applications`, and open it. There is no Dock icon — look for the aircraft icon in the menu bar.
 
@@ -118,10 +123,24 @@ Install the Python dependencies with `python3 -m pip install pillow numpy`.
 ```
 
 The script runs the core test suite (Swift Testing): geometry and formatting, the aircraft model,
-new-aircraft detection, weather visibility, route names, filters and city geocoding. With Xcode
-installed plain `swift test` works too; the script adds the Command Line Tools framework search
-path and an `rpath` for `Testing.framework`. CI runs `swift test` and `swift build -c release`
-on every push and pull request.
+new-aircraft detection, weather visibility, route names, filters, city geocoding, source merging
+and CSV history export. With Xcode installed plain `swift test` works too; the script adds the
+Command Line Tools framework search path and an `rpath` for `Testing.framework`. CI runs
+`swift test` and `swift build -c release` on every push and pull request.
+
+## 📦 Releasing
+
+Push a version tag — everything else is automatic:
+
+```bash
+git tag v0.2.0
+git push origin v0.2.0
+```
+
+The [Release workflow](.github/workflows/release.yml) runs the tests, builds a universal
+(Apple Silicon + Intel) app with `tools/package-release.sh`, takes the version from the tag and
+the build number from the run number, and attaches the zip and its SHA-256 to a GitHub Release.
+Re-running the workflow for an existing tag replaces the assets.
 
 ## 🧪 Command-line checks
 
@@ -149,7 +168,7 @@ swift run humupthere-cli --lat 51.5074 --lon -0.1278 --radius 60 --max-altitude 
 | Source | Role | Notes |
 |---|---|---|
 | [adsb.lol](https://adsb.lol) | aircraft, primary | circle “point + radius”, distance and bearing included, no key needed |
-| [OpenSky Network](https://opensky-network.org) | aircraft, primary with personal keys | rectangle only; 400 credits/day anonymously, 4,000 with free keys, 8,000 for feeders. Uses multilateration across receivers, so it sees more than volunteer-only networks |
+| [OpenSky Network](https://opensky-network.org) | aircraft, merged with personal keys | rectangle only; 400 credits/day anonymously, 4,000 with free keys, 8,000 for feeders. Uses multilateration across receivers, so it sees more than volunteer-only networks |
 | [adsbdb](https://adsbdb.com) | flight routes | by callsign returns departure and arrival airports; 30-day cache |
 | [Open-Meteo](https://open-meteo.com) | weather and visibility | free, no key; snapshot kept for 15 minutes |
 | [Open-Meteo Geocoding](https://open-meteo.com/en/docs/geocoding-api) | city search | free, no key; a city name in, coordinates out |
@@ -169,12 +188,35 @@ first snapshot after launch is only remembered — otherwise you would get a not
 the whole list. At most three aircraft per refresh. The channel is chosen automatically: a system
 notification if allowed, otherwise the corner card with sound. Test it with `--test-detection`.
 
-### Source order
+### Sources and merging
 
-Without keys, adsb.lol is asked first and OpenSky is the fallback. Once you enter your OpenSky
-keys, OpenSky becomes primary: outside Europe it sees noticeably more aircraft (11–14 over
-Moscow, where adsb.lol returns 1–2), and personal keys raise the daily limit from 400 to 4,000
-credits. A two-minute poll costs about 720 credits per day — plenty of headroom.
+Without personal OpenSky keys the sources are asked one after another: adsb.lol first (no key,
+a circle “point + radius”), OpenSky as the fallback. Anonymous OpenSky gives only 400 credits a
+day, and polling every two minutes would use about 720, so there is no room to query it every
+cycle.
+
+With personal keys the daily limit grows to 4,000 credits and the app asks **both** sources in
+parallel on every poll, then merges the two lists. Records are matched by ICAO24 without regard
+to case. adsb.lol has the richer fields — registration, type, barometric altitude — so its record
+is the base; a missing callsign, speed, track, vertical rate or squawk is taken from OpenSky.
+Aircraft present only in one source are kept. If one request fails, the result from the other is
+used as before. The popover shows `adsb.lol + OpenSky` as the source. Merging costs one OpenSky
+request per poll, the same as before, and a two-minute poll uses about 720 credits per day.
+
+### History export
+
+The Export CSV button in the history window writes every entry to a spreadsheet-friendly file:
+first and last seen time, ICAO24, callsign, registration, type, airline, origin, destination,
+closest distance, min/max altitude and sightings. The file is UTF-8 with a BOM, CRLF line endings
+and RFC 4180 quoting; column headers follow the interface language. Export is a menu action in
+the history window.
+
+### First launch
+
+On a fresh install the app opens a welcome window: find a city with the same Open-Meteo search,
+check the radius and hit Start watching. You can also go straight to settings for manual
+coordinates, or Skip. The choice is stored in `welcomeSeen`; users upgrading from a version where
+a location was already configured get the flag automatically, so nothing opens for them.
 
 ### Replacing keys
 
@@ -284,6 +326,7 @@ looks nested in a gray border (verified by comparison). For macOS 15 and earlier
 
 ```text
 .github/workflows/build.yml  GitHub Actions build and test
+.github/workflows/release.yml  tag-driven release: test, universal zip, GitHub Release
 Package.swift
 LICENSE
 README.md                    English description
@@ -297,9 +340,10 @@ Sources/
     AircraftVisitTracker.swift  memory of recently seen aircraft
     AircraftFilter.swift    altitude, airline and aircraft-type filters
     Geocoding.swift         Open-Meteo city search client and parser
+    HistoryCSV.swift        RFC 4180 CSV export of flight history
     CountryNames.swift      country names ru/en (generated from Wikidata)
     AirportNames.swift      city directory ru/en from Wikidata (generated)
-    ADSBClient.swift        adsb.lol and OpenSky client, source order
+    ADSBClient.swift        adsb.lol and OpenSky client, parallel merge with keys
     OpenSkyCredentials.swift  personal OpenSky keys with 600 permissions
     OpenSkyAuth.swift       OAuth2: 30-minute token, refresh, pause after 429
   HumUpThere/               menu bar app
@@ -311,6 +355,8 @@ Sources/
     AircraftText.swift      shared aircraft formatting for list and alert card
     AppLinks.swift          external app links (website)
     SettingsView.swift      settings window
+    CitySearchField.swift   reusable city search field with results
+    WelcomeView.swift       first-launch welcome window
     Notifications.swift     system notifications
     AircraftAlert.swift     channel selection and corner card
     History.swift           flight history: model and 3-day store
@@ -329,6 +375,7 @@ tools/
   make_sound.py             synthesize the “hum” sound
   make_alert_sound.py       trim and quiet the alert sound
   make_country_names.py     country names directory from Wikidata
+  package-release.sh        build universal app, sign ad-hoc, zip and sha256
   test.sh                   run the Swift Testing suite
 Tests/
   HumUpThereCoreTests/      core logic tests (Swift Testing)
@@ -343,7 +390,6 @@ build.sh
 
 ## 🗺️ Roadmap
 
-- Merge adsb.lol and OpenSky responses into one list instead of choosing sources in turn.
 - Add adsb.fi as a third source: its response format is the same as adsb.lol.
 - Fill the gaps in the city directory: for some airports Wikidata has no Russian name, so the
   English one is shown.

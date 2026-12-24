@@ -4,6 +4,7 @@ import Foundation
 public enum ADSBSource: String, Sendable {
     case adsbLol = "adsb.lol"
     case openSky = "OpenSky Network"
+    case merged = "adsb.lol + OpenSky"
 }
 
 public struct ADSBFetchResult: Sendable {
@@ -74,11 +75,14 @@ public enum ADSBError: LocalizedError {
 
 /// Клиент открытых ADS-B источников.
 ///
-/// Порядок источников зависит от того, есть ли у пользователя ключи OpenSky.
-/// Без ключей основной — adsb.lol: он отдаёт окружность «точка + радиус» и не требует
-/// регистрации. С ключами основным становится OpenSky: за пределами Европы он видит
-/// заметно больше, потому что добирает борта мультилатерацией, а личные ключи поднимают
-/// суточный лимит с 400 кредитов до 4000.
+/// С личными ключами OpenSky спрашиваем оба источника параллельно и объединяем ответы:
+/// adsb.lol отдаёт богаче поля (регистрация, тип), а OpenSky добирает борта мультилатерацией
+/// и видит их больше. Личные ключи поднимают суточный лимит с 400 кредитов до 4000,
+/// так что на два запроса в одном цикле его хватает.
+///
+/// Без ключей объединять нечем: анонимные 400 кредитов OpenSky в сутки не выдержат опрос
+/// раз в две минуты. Тогда работаем по очереди: основной — adsb.lol, он не требует ключа
+/// и отдаёт окружность «точка + радиус», а OpenSky остаётся запасным.
 public struct ADSBClient: Sendable {
     private static let userAgent = "HumUpThere/0.1 (macOS; personal use)"
 
@@ -95,9 +99,14 @@ public struct ADSBClient: Sendable {
         includeGround: Bool
     ) async throws -> ADSBFetchResult {
         let hasCredentials = await auth.isConfigured
+        if hasCredentials {
+            return try await fetchCombined(
+                lat: lat, lon: lon, radiusKm: radiusKm, includeGround: includeGround
+            )
+        }
 
-        // С ключами первым спрашиваем OpenSky, без ключей — adsb.lol.
-        let order: [ADSBSource] = hasCredentials ? [.openSky, .adsbLol] : [.adsbLol, .openSky]
+        // Без ключей — по очереди: adsb.lol основным, OpenSky запасным.
+        let order: [ADSBSource] = [.adsbLol, .openSky]
 
         var firstError: Error?
         for source in order {
@@ -117,6 +126,9 @@ public struct ADSBClient: Sendable {
                         source: .openSky,
                         creditsRemaining: outcome.creditsRemaining
                     )
+                case .merged:
+                    // Сюда не попадает: объединённый режим работает только с ключами.
+                    continue
                 }
             } catch {
                 if firstError == nil { firstError = error }
@@ -124,6 +136,124 @@ public struct ADSBClient: Sendable {
         }
 
         throw firstError ?? ADSBError.transport("ни один источник не ответил")
+    }
+
+    // MARK: - Объединение источников
+
+    /// С личными ключами спрашивает adsb.lol и OpenSky одновременно и сливает ответы.
+    /// Если один источник упал, возвращает данные второго — как и раньше.
+    private func fetchCombined(
+        lat: Double,
+        lon: Double,
+        radiusKm: Double,
+        includeGround: Bool
+    ) async throws -> ADSBFetchResult {
+        async let adsbAttempt = adsbLolOutcome(
+            lat: lat, lon: lon, radiusKm: radiusKm, includeGround: includeGround
+        )
+        async let openSkyAttempt = openSkyOutcome(
+            lat: lat, lon: lon, radiusKm: radiusKm, includeGround: includeGround
+        )
+        let (adsb, openSky) = await (adsbAttempt, openSkyAttempt)
+
+        switch (adsb, openSky) {
+        case let (.success(list), .success(outcome)):
+            return ADSBFetchResult(
+                aircraft: Self.merge(adsb: list, openSky: outcome.aircraft),
+                source: .merged,
+                creditsRemaining: outcome.creditsRemaining
+            )
+        case let (.success(list), .failure(_)):
+            return ADSBFetchResult(aircraft: list, source: .adsbLol)
+        case let (.failure(_), .success(outcome)):
+            return ADSBFetchResult(
+                aircraft: outcome.aircraft,
+                source: .openSky,
+                creditsRemaining: outcome.creditsRemaining
+            )
+        case let (.failure(adsbError), .failure(_)):
+            throw adsbError
+        }
+    }
+
+    private func adsbLolOutcome(
+        lat: Double,
+        lon: Double,
+        radiusKm: Double,
+        includeGround: Bool
+    ) async -> Result<[Aircraft], Error> {
+        do {
+            return .success(try await fetchAdsbLol(
+                lat: lat, lon: lon, radiusKm: radiusKm, includeGround: includeGround
+            ))
+        } catch {
+            return .failure(error)
+        }
+    }
+
+    private func openSkyOutcome(
+        lat: Double,
+        lon: Double,
+        radiusKm: Double,
+        includeGround: Bool
+    ) async -> Result<(aircraft: [Aircraft], creditsRemaining: Int?), Error> {
+        do {
+            return .success(try await fetchOpenSky(
+                lat: lat, lon: lon, radiusKm: radiusKm, includeGround: includeGround
+            ))
+        } catch {
+            return .failure(error)
+        }
+    }
+
+    /// Сливает два списка бортов, сопоставляя их по ICAO24 без учёта регистра.
+    ///
+    /// За основу берётся запись adsb.lol: у неё есть регистрация, тип и точная барометрическая
+    /// высота. Пустые поля дополняются из OpenSky (позывной, скорость, курс, вертикальная
+    /// скорость, сквок), а борта, которых в adsb.lol нет, добавляются как есть.
+    static func merge(adsb: [Aircraft], openSky: [Aircraft]) -> [Aircraft] {
+        var remaining: [String: Aircraft] = [:]
+        for item in openSky {
+            let key = item.id.lowercased()
+            if remaining[key] == nil {
+                remaining[key] = item
+            }
+        }
+
+        var result: [Aircraft] = []
+        var seen: Set<String> = []
+        for item in adsb {
+            let key = item.id.lowercased()
+            guard seen.insert(key).inserted else { continue }
+
+            guard let other = remaining.removeValue(forKey: key) else {
+                result.append(item)
+                continue
+            }
+            // Поля Aircraft неизменяемые, поэтому собираем обогащённую копию заново.
+            result.append(Aircraft(
+                id: item.id,
+                callsign: item.callsign ?? other.callsign,
+                registration: item.registration ?? other.registration,
+                typeCode: item.typeCode ?? other.typeCode,
+                route: item.route ?? other.route,
+                altitudeFt: item.altitudeFt ?? other.altitudeFt,
+                groundSpeedKt: item.groundSpeedKt ?? other.groundSpeedKt,
+                trackDeg: item.trackDeg ?? other.trackDeg,
+                verticalRateFpm: item.verticalRateFpm ?? other.verticalRateFpm,
+                squawk: item.squawk ?? other.squawk,
+                onGround: item.onGround,
+                lat: item.lat,
+                lon: item.lon,
+                distanceKm: item.distanceKm,
+                bearingDeg: item.bearingDeg
+            ))
+        }
+
+        for (key, item) in remaining where !seen.contains(key) {
+            result.append(item)
+        }
+        return result
     }
 
     // MARK: - adsb.lol

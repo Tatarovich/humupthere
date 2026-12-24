@@ -141,6 +141,16 @@ enum TextKey: String {
     case citySearchNoResults
     case citySearchError
 
+    // Приветствие первого запуска
+    case welcomeTitle
+    case welcomeSubtitle
+    case welcomeManual
+    case welcomeSkip
+    case welcomeRadiusLabel
+    case welcomeChangeCity
+    case welcomeDone
+    case welcomeDoneHint
+
     // Отображение страны авиакомпании
     case countryLabel
     case countryName
@@ -158,6 +168,10 @@ enum TextKey: String {
     case historyRetention
     case historyCount
     case historyClear
+    case historyExport
+    case historyExportDone
+    case historyExportFailed
+    case historyExportHint
     case historyEmptyTitle
     case historyEmptyMessage
     case historyColumnTime
@@ -408,6 +422,21 @@ enum LocalizationTable {
         ),
         .citySearchError: ("Не удалось найти город: %@", "Could not search for the city: %@"),
 
+        .welcomeTitle: ("Добро пожаловать в Hum Up There", "Welcome to Hum Up There"),
+        .welcomeSubtitle: (
+            "Приложение живёт в строке меню и показывает, кто летит над вашей точкой. Выберите город — координаты подставятся сами.",
+            "The app lives in the menu bar and shows who is flying over your location. Pick a city — the coordinates fill in automatically."
+        ),
+        .welcomeManual: ("Ввести координаты вручную", "Enter coordinates manually"),
+        .welcomeSkip: ("Пропустить", "Skip"),
+        .welcomeRadiusLabel: ("Радиус обзора", "Search radius"),
+        .welcomeChangeCity: ("Выбрать другой город", "Choose another city"),
+        .welcomeDone: ("Начать наблюдение", "Start watching"),
+        .welcomeDoneHint: (
+            "Готово. Приложение останется в строке меню — ищите самолётик рядом с часами.",
+            "All set. The app stays in the menu bar — look for the aircraft next to the clock."
+        ),
+
         .countryLabel: ("Страна авиакомпании", "Airline country"),
         .countryName: ("Название страны", "Country name"),
         .countryCode: ("Код страны", "Country code"),
@@ -427,6 +456,13 @@ enum LocalizationTable {
         .historyRetention: ("хранится %d дня", "kept for %d days"),
         .historyCount: ("записей: %d", "entries: %d"),
         .historyClear: ("Очистить", "Clear"),
+        .historyExport: ("Экспорт CSV", "Export CSV"),
+        .historyExportDone: ("История сохранена: %@", "History saved: %@"),
+        .historyExportFailed: ("Не удалось сохранить CSV: %@", "Could not save the CSV: %@"),
+        .historyExportHint: (
+            "Сохранить все записи истории в CSV для таблиц: время, борт, маршрут, дистанция и высота.",
+            "Save all history entries as CSV for a spreadsheet: time, aircraft, route, distance and altitude."
+        ),
         .historyEmptyTitle: ("Пока пусто", "Nothing yet"),
         .historyEmptyMessage: (
             "Здесь появятся борта, которые пролетели над вашей точкой наблюдения. Записи хранятся три дня и потом удаляются сами.",

@@ -87,6 +87,18 @@ func addingSeconds(_ seconds: Double, to date: Date) -> Date {
     date.addingTimeInterval(seconds)
 }
 
+func testTimeZone(_ secondsFromGMT: Int) -> TimeZone {
+    TimeZone(secondsFromGMT: secondsFromGMT) ?? TimeZone(identifier: "UTC")!
+}
+
+func splitCSVLines(_ text: String) -> [String] {
+    text.components(separatedBy: "\r\n")
+}
+
+func splitCSVCells(_ text: String) -> [String] {
+    text.components(separatedBy: ",")
+}
+
 func makeTestWeather(
     temperatureC: Double? = 10,
     dewpointC: Double? = -14,

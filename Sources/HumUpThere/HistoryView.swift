@@ -1,4 +1,6 @@
 import SwiftUI
+import AppKit
+import UniformTypeIdentifiers
 import HumUpThereCore
 
 /// Раздел «История»: таблица бортов, пролетевших над точкой наблюдения за последние три дня.
@@ -6,6 +8,9 @@ struct HistoryView: View {
     @EnvironmentObject private var config: AppConfig
     @ObservedObject var history: HistoryStore
     @ObservedObject var familiar: FamiliarStore
+
+    @State private var exportMessage: String?
+    @State private var showExportAlert = false
 
     private var text: T { config.text }
     private var format: DisplayFormat { config.format }
@@ -27,6 +32,9 @@ struct HistoryView: View {
             NSApp.activate(ignoringOtherApps: true)
             Task { await history.fillRoutesFromCache() }
         }
+        .alert(exportMessage ?? "", isPresented: $showExportAlert) {
+            Button("OK") {}
+        }
     }
 
     // MARK: - Шапка
@@ -45,6 +53,13 @@ struct HistoryView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
                 .monospacedDigit()
+            Button {
+                exportCSV()
+            } label: {
+                Text(text(.historyExport))
+            }
+            .help(text(.historyExportHint))
+            .disabled(history.entries.isEmpty)
             Button {
                 history.clear()
             } label: {
@@ -149,6 +164,62 @@ struct HistoryView: View {
             }
             .width(min: 90, ideal: 130)
         }
+    }
+
+    // MARK: - Экспорт
+
+    /// Открывает сохранение CSV и пишет туда все записи истории в текущем порядке.
+    private func exportCSV() {
+        let rows = history.entries.map(exportRow)
+        let csv = HistoryCSV.make(rows: rows, russian: text.isRussian)
+
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.commaSeparatedText]
+        panel.allowsOtherFileTypes = false
+        panel.canCreateDirectories = true
+        let nameFormatter = DateFormatter()
+        nameFormatter.locale = Locale(identifier: "en_US_POSIX")
+        nameFormatter.dateFormat = "yyyy-MM-dd"
+        panel.nameFieldStringValue = "humupthere-history-\(nameFormatter.string(from: Date())).csv"
+
+        panel.begin { response in
+            guard response == .OK, let url = panel.url else { return }
+            do {
+                try Data(csv.utf8).write(to: url, options: .atomic)
+                Task { @MainActor in
+                    exportMessage = text(.historyExportDone, url.lastPathComponent)
+                    showExportAlert = true
+                }
+            } catch {
+                Task { @MainActor in
+                    exportMessage = text(.historyExportFailed, error.localizedDescription)
+                    showExportAlert = true
+                }
+            }
+        }
+    }
+
+    /// Переводит запись истории в плоскую строку для CSV.
+    private func exportRow(_ entry: HistoryEntry) -> HistoryCSVRow {
+        let russian = text.isRussian
+        let sightings = config.familiarEnabled
+            ? familiar.info(for: entry.hex)?.sightings
+            : nil
+        return HistoryCSVRow(
+            firstSeen: entry.firstSeen,
+            lastSeen: entry.lastSeen,
+            hex: entry.hex,
+            callsign: entry.callsign,
+            registration: entry.registration,
+            typeCode: entry.typeCode,
+            airline: entry.route?.airline ?? entry.route?.shortAirline,
+            origin: entry.route?.origin.title(russian: russian),
+            destination: entry.route?.destination.title(russian: russian),
+            closestKm: entry.closestKm,
+            minAltitudeMeters: entry.minAltitudeMeters,
+            maxAltitudeMeters: entry.maxAltitudeMeters,
+            sightings: sightings
+        )
     }
 
     // MARK: - Форматирование

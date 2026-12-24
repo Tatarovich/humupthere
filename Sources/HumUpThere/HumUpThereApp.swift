@@ -6,6 +6,7 @@ import HumUpThereCore
 enum AppWindow {
     static let settings = "settings"
     static let history = "history"
+    static let welcome = "welcome"
 }
 
 @main
@@ -582,6 +583,26 @@ struct HumUpThereApp: App {
         }
         .defaultLaunchBehavior(.suppressed)
         .windowResizability(.contentSize)
+
+        // Приветствие первого запуска: только новым пользователям без точки наблюдения.
+        Window("Hum Up There", id: AppWindow.welcome) {
+            WelcomeView(viewModel: viewModel)
+                .environmentObject(config)
+        }
+        .defaultLaunchBehavior(
+            HumUpThereApp.isHeadlessInvocation || !config.needsWelcome ? .suppressed : .presented
+        )
+        .windowResizability(.contentSize)
+    }
+
+    /// Консольные команды (`--render-*`, `--test-*`, `--diagnose`) не должны показывать окна.
+    private static var isHeadlessInvocation: Bool {
+        CommandLine.arguments.contains { argument in
+            argument == "--diagnose"
+                || argument == "--login-item"
+                || argument.hasPrefix("--test-")
+                || argument.hasPrefix("--render-")
+        }
     }
 
     /// Проверяет сохранённые ключи OpenSky: обмен на токен, запрос бортов, остаток кредитов.

@@ -17,13 +17,6 @@ struct SettingsView: View {
     @State private var launchError: String?
     @State private var notificationStatus: String?
 
-    // Поиск города
-    @State private var cityQuery = ""
-    @State private var cityResults: [CitySearchResult] = []
-    @State private var cityStatus: String?
-    @State private var cityStatusIsError = false
-    @State private var isSearchingCity = false
-
     // Личные ключи OpenSky
     @State private var openSkyClientId = ""
     @State private var openSkyClientSecret = ""
@@ -32,8 +25,6 @@ struct SettingsView: View {
     @State private var isCheckingOpenSky = false
     /// Показываем поля ввода поверх уже подключённых ключей.
     @State private var isReplacingOpenSky = false
-
-    private let geocoding = GeocodingClient()
 
     private var text: T { config.text }
 
@@ -422,58 +413,7 @@ struct SettingsView: View {
 
     @ViewBuilder
     private var coordinatesFields: some View {
-        HStack(spacing: 8) {
-            TextField(text: $cityQuery, prompt: Text(text(.citySearchPrompt))) {
-                Text(text(.citySearchLabel))
-            }
-            .onSubmit {
-                Task { await searchCity() }
-            }
-
-            Button {
-                Task { await searchCity() }
-            } label: {
-                Text(isSearchingCity ? text(.citySearching) : text(.citySearchButton))
-            }
-            .disabled(isSearchingCity || cityQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-        }
-
-        footnote(text(.citySearchHint))
-
-        if !cityResults.isEmpty {
-            VStack(alignment: .leading, spacing: 2) {
-                ForEach(cityResults) { result in
-                    Button {
-                        selectCity(result)
-                    } label: {
-                        HStack(spacing: 6) {
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(result.name)
-                                if !result.subtitle.isEmpty {
-                                    Text(result.subtitle)
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-                            }
-                            Spacer()
-                            Image(systemName: "arrow.right.circle")
-                                .foregroundStyle(.secondary)
-                        }
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(6)
-            .background(RoundedRectangle(cornerRadius: 6).fill(Color.secondary.opacity(0.08)))
-        }
-
-        if let cityStatus {
-            Text(cityStatus)
-                .font(.caption)
-                .foregroundStyle(cityStatusIsError ? Color.red : Color.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
+        CitySearchField { selectCity($0) }
 
         TextField(text: $latitudeText, prompt: Text("55.7558")) {
             Text(text(.latitude))
@@ -641,43 +581,11 @@ struct SettingsView: View {
         }
     }
 
-    /// Ищет город по названию через Open-Meteo Geocoding.
-    private func searchCity() async {
-        let query = cityQuery.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty else { return }
-
-        isSearchingCity = true
-        cityStatus = nil
-        cityStatusIsError = false
-        defer { isSearchingCity = false }
-
-        do {
-            let results = try await geocoding.search(
-                name: query,
-                language: config.resolvedLang.rawValue,
-                limit: 5
-            )
-            cityResults = results
-            if results.isEmpty {
-                cityStatus = text(.citySearchNoResults)
-                cityStatusIsError = true
-            }
-        } catch {
-            cityResults = []
-            cityStatus = text(.citySearchError, error.localizedDescription)
-            cityStatusIsError = true
-        }
-    }
-
     /// Подставляет координаты выбранного города и сразу обновляет данные.
     private func selectCity(_ city: CitySearchResult) {
         latitudeText = String(format: "%.4f", city.latitude)
         longitudeText = String(format: "%.4f", city.longitude)
         placeText = city.displayName
-        cityResults = []
-        cityQuery = ""
-        cityStatus = nil
-        cityStatusIsError = false
         saveCoordinates()
     }
 
